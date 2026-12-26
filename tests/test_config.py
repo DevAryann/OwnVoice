@@ -23,8 +23,13 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(config.audio.block_ms, 40.0)
         self.assertEqual(config.model.precision, "int8")
         self.assertEqual(config.drift.max_correction_ppm, 2000.0)
-        self.assertFalse(config.dsp.enabled)
-        self.assertEqual(config.dsp.stages, [])
+        self.assertTrue(config.dsp.enabled)
+        self.assertEqual(
+            config.dsp.stages,
+            ["hpf", "eq", "makeup", "agc", "expander", "limiter"],
+        )
+        self.assertTrue(config.dsp.limiter.enabled)
+        self.assertEqual(config.dsp.limiter.ceiling_dbtp, -1.5)
 
     def test_unknown_key_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -52,6 +57,19 @@ class ConfigTests(unittest.TestCase):
         self.assertIn("audio", data)
         self.assertIn("drift", data)
         self.assertEqual(data["model"]["name"], "voxlock")
+        self.assertIn("limiter", data["dsp"])
+
+    def test_unknown_dsp_stage_rejected(self) -> None:
+        config = AppConfig()
+        config.dsp.stages = ["hpf", "not_a_stage"]
+        with self.assertRaises(ValueError):
+            validate_config(config)
+
+    def test_invalid_limiter_ceiling_rejected(self) -> None:
+        config = AppConfig()
+        config.dsp.limiter.ceiling_dbtp = 0.0
+        with self.assertRaises(ValueError):
+            validate_config(config)
 
 
 if __name__ == "__main__":

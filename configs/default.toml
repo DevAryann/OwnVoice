@@ -48,8 +48,75 @@ enabled = true
 log_interval_s = 5.0
 
 [dsp]
-enabled = false
-stages = []
+enabled = true
+stages = ["hpf", "eq", "makeup", "agc", "expander", "limiter"]
+
+[dsp.hpf]
+enabled = true
+cutoff_hz = 80.0
+q = 0.70710678
+
+[dsp.eq]
+enabled = true
+presence_hz = 3200.0
+presence_gain_db = 3.0
+presence_q = 0.9
+low_mid_hz = 300.0
+low_mid_gain_db = 0.0
+low_mid_q = 0.9
+high_shelf_hz = 6000.0
+high_shelf_gain_db = 1.0
+high_shelf_slope = 1.0
+
+[dsp.makeup]
+enabled = true
+auto_calibrate = true
+gain_db = 0.0
+target_speech_rms_dbfs = -20.0
+min_gain_db = -6.0
+max_gain_db = 15.0
+calibration_speech_s = 2.0
+smoothing_ms = 200.0
+vad_margin_db = 10.0
+vad_hysteresis_db = 3.0
+vad_noise_window_s = 5.0
+vad_noise_percentile = 5.0
+vad_absolute_threshold_dbfs = -55.0
+
+[dsp.agc]
+enabled = true
+target_speech_rms_dbfs = -20.0
+max_correction_db = 6.0
+attack_ms = 200.0
+release_ms = 1500.0
+window_ms = 1000.0
+vad_margin_db = 10.0
+vad_hysteresis_db = 3.0
+vad_noise_window_s = 5.0
+vad_noise_percentile = 5.0
+vad_absolute_threshold_dbfs = -55.0
+
+[dsp.expander]
+enabled = true
+threshold_above_floor_db = 8.0
+ratio = 2.0
+attack_ms = 5.0
+release_ms = 200.0
+hysteresis_db = 2.5
+max_attenuation_db = 15.0
+noise_floor_window_s = 3.0
+frame_ms = 10.0
+vad_margin_db = 10.0
+vad_hysteresis_db = 3.0
+vad_noise_window_s = 5.0
+vad_noise_percentile = 5.0
+vad_absolute_threshold_dbfs = -55.0
+
+[dsp.limiter]
+enabled = true
+ceiling_dbtp = -1.5
+lookahead_ms = 3.0
+release_ms = 100.0
 
 [experiments]
 high_band_blend = false

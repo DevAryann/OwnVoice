@@ -41,6 +41,7 @@ class GoldenParityTests(unittest.TestCase):
         import voxlock
 
         config = AppConfig()
+        config.dsp.enabled = False  # golden parity is for the model path, before DSP
         enrollment = _make_enrollment()
         input_48k = _make_test_48k()
         result = run_offline(input_48k, enrollment, config)

@@ -364,6 +364,8 @@ The local held-out set should include real overlaps (another speaker, TV/podcast
 
 **P1b — DSP chain and tuning**
 
+**Status:** implemented; see [`P1B_REPORT.md`](P1B_REPORT.md). Objective A/B metrics pass; blind listening A/B WAVs are saved under `test-output/eval_*`.
+
 4. Implement HPF, presence EQ, speech-gated makeup/AGC, downward expander, and look-ahead limiter with config and bypass.
 5. Build the offline evaluation harness and run A/B against raw mic and plain VoxLock.
 6. Tune target RMS, EQ, AGC, expander threshold, and limiter by blind listening and level metrics.

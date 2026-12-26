@@ -35,6 +35,7 @@ def main() -> None:
     parser.add_argument("--config", type=Path, default=None, help="Config TOML (default: configs/default.toml)")
     parser.add_argument("--duration", type=float, default=None, help="Stop after this many seconds (testing)")
     parser.add_argument("--log-interval", type=float, default=None, help="Metrics log interval in seconds")
+    parser.add_argument("--no-dsp", action="store_true", help="Disable the DSP chain (VoxLock-only output)")
     parser.add_argument("--legacy", action="store_true", help="Run the old 16 kHz synchronous prototype")
     parser.add_argument("--list", action="store_true", help="List audio devices and exit")
     args = parser.parse_args()
@@ -69,6 +70,8 @@ def main() -> None:
         config.model.precision = args.precision
     if args.log_interval is not None:
         config.metrics.log_interval_s = args.log_interval
+    if args.no_dsp:
+        config.dsp.enabled = False
     validate_config(config)
 
     pipeline = LivePipeline(config, enrollment_path=Path(config.model.enrollment))

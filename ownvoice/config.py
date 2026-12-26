@@ -72,9 +72,97 @@ class MetricsConfig:
 
 
 @dataclass
+class HpfConfig:
+    enabled: bool = True
+    cutoff_hz: float = 80.0
+    q: float = 0.70710678
+
+
+@dataclass
+class EqConfig:
+    enabled: bool = True
+    presence_hz: float = 3200.0
+    presence_gain_db: float = 3.0
+    presence_q: float = 0.9
+    low_mid_hz: float = 300.0
+    low_mid_gain_db: float = 0.0
+    low_mid_q: float = 0.9
+    high_shelf_hz: float = 6000.0
+    high_shelf_gain_db: float = 1.0
+    high_shelf_slope: float = 1.0
+
+
+@dataclass
+class MakeupConfig:
+    enabled: bool = True
+    auto_calibrate: bool = True
+    gain_db: float = 0.0
+    target_speech_rms_dbfs: float = -20.0
+    min_gain_db: float = -6.0
+    max_gain_db: float = 15.0
+    calibration_speech_s: float = 2.0
+    smoothing_ms: float = 200.0
+    vad_margin_db: float = 10.0
+    vad_hysteresis_db: float = 3.0
+    vad_noise_window_s: float = 5.0
+    vad_noise_percentile: float = 5.0
+    vad_absolute_threshold_dbfs: float = -55.0
+
+
+@dataclass
+class AgcConfig:
+    enabled: bool = True
+    target_speech_rms_dbfs: float = -20.0
+    max_correction_db: float = 6.0
+    attack_ms: float = 200.0
+    release_ms: float = 1500.0
+    window_ms: float = 1000.0
+    vad_margin_db: float = 10.0
+    vad_hysteresis_db: float = 3.0
+    vad_noise_window_s: float = 5.0
+    vad_noise_percentile: float = 5.0
+    vad_absolute_threshold_dbfs: float = -55.0
+
+
+@dataclass
+class ExpanderConfig:
+    enabled: bool = True
+    threshold_above_floor_db: float = 8.0
+    ratio: float = 2.0
+    attack_ms: float = 5.0
+    release_ms: float = 200.0
+    hysteresis_db: float = 2.5
+    max_attenuation_db: float = 15.0
+    noise_floor_window_s: float = 3.0
+    frame_ms: float = 10.0
+    fixed_threshold_dbfs: float | None = None
+    vad_margin_db: float = 10.0
+    vad_hysteresis_db: float = 3.0
+    vad_noise_window_s: float = 5.0
+    vad_noise_percentile: float = 5.0
+    vad_absolute_threshold_dbfs: float = -55.0
+
+
+@dataclass
+class LimiterConfig:
+    enabled: bool = True
+    ceiling_dbtp: float = -1.5
+    lookahead_ms: float = 3.0
+    release_ms: float = 100.0
+
+
+@dataclass
 class DspConfig:
-    enabled: bool = False
-    stages: list[str] = field(default_factory=list)
+    enabled: bool = True
+    stages: list[str] = field(
+        default_factory=lambda: ["hpf", "eq", "makeup", "agc", "expander", "limiter"]
+    )
+    hpf: HpfConfig = field(default_factory=HpfConfig)
+    eq: EqConfig = field(default_factory=EqConfig)
+    makeup: MakeupConfig = field(default_factory=MakeupConfig)
+    agc: AgcConfig = field(default_factory=AgcConfig)
+    expander: ExpanderConfig = field(default_factory=ExpanderConfig)
+    limiter: LimiterConfig = field(default_factory=LimiterConfig)
 
 
 @dataclass
@@ -156,6 +244,50 @@ def validate_config(config: AppConfig) -> None:
 
     if config.metrics.log_interval_s <= 0:
         raise ValueError("metrics.log_interval_s must be positive.")
+
+    dsp = config.dsp
+    known_stages = {"hpf", "eq", "makeup", "agc", "expander", "limiter"}
+    for stage in dsp.stages:
+        if stage not in known_stages:
+            raise ValueError(f"Unknown DSP stage: {stage}")
+    nyquist = audio.output_rate / 2.0
+    if dsp.hpf.cutoff_hz <= 0 or dsp.hpf.cutoff_hz >= nyquist:
+        raise ValueError("dsp.hpf.cutoff_hz must be between 0 and Nyquist.")
+    if dsp.hpf.q <= 0:
+        raise ValueError("dsp.hpf.q must be positive.")
+    for name, freq in (
+        ("presence_hz", dsp.eq.presence_hz),
+        ("low_mid_hz", dsp.eq.low_mid_hz),
+        ("high_shelf_hz", dsp.eq.high_shelf_hz),
+    ):
+        if freq <= 0 or freq >= nyquist:
+            raise ValueError(f"dsp.eq.{name} must be between 0 and Nyquist.")
+    if dsp.eq.presence_q <= 0 or dsp.eq.low_mid_q <= 0:
+        raise ValueError("dsp.eq Q values must be positive.")
+    if dsp.eq.high_shelf_slope <= 0:
+        raise ValueError("dsp.eq.high_shelf_slope must be positive.")
+    if dsp.makeup.min_gain_db > dsp.makeup.max_gain_db:
+        raise ValueError("dsp.makeup.min_gain_db must be <= max_gain_db.")
+    if dsp.makeup.calibration_speech_s <= 0:
+        raise ValueError("dsp.makeup.calibration_speech_s must be positive.")
+    if dsp.makeup.smoothing_ms < 0:
+        raise ValueError("dsp.makeup.smoothing_ms must be non-negative.")
+    if dsp.agc.max_correction_db < 0:
+        raise ValueError("dsp.agc.max_correction_db must be non-negative.")
+    if dsp.agc.attack_ms <= 0 or dsp.agc.release_ms <= 0 or dsp.agc.window_ms <= 0:
+        raise ValueError("dsp.agc attack/release/window must be positive.")
+    if dsp.expander.ratio < 1.0:
+        raise ValueError("dsp.expander.ratio must be >= 1.0.")
+    if dsp.expander.max_attenuation_db < 0:
+        raise ValueError("dsp.expander.max_attenuation_db must be non-negative.")
+    if dsp.expander.attack_ms <= 0 or dsp.expander.release_ms <= 0:
+        raise ValueError("dsp.expander attack/release must be positive.")
+    if dsp.expander.frame_ms <= 0 or dsp.expander.noise_floor_window_s <= 0:
+        raise ValueError("dsp.expander frame/window must be positive.")
+    if dsp.limiter.ceiling_dbtp >= 0:
+        raise ValueError("dsp.limiter.ceiling_dbtp must be negative.")
+    if dsp.limiter.lookahead_ms < 0 or dsp.limiter.release_ms <= 0:
+        raise ValueError("dsp.limiter lookahead must be >= 0 and release > 0.")
 
 
 def load_config(path: Path | str | None = None) -> AppConfig:

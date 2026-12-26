@@ -14,6 +14,7 @@ from ownvoice.audio.devices import describe_device, resolve_device
 from ownvoice.audio.resampler import FractionalResampler, StreamingResampler
 from ownvoice.audio.ring import RingBuffer
 from ownvoice.config import AppConfig, validate_config
+from ownvoice.dsp.agc import MakeupGain
 from ownvoice.dsp.chain import build_dsp_chain
 from ownvoice.model.extractor import VoxLockExtractor, load_enrollment
 from ownvoice.model.worker import ModelWorker
@@ -59,6 +60,7 @@ class LivePipeline:
         self.mute_gate = MuteGate(SR_48K, config.policy.fade_ms)
 
         self._extractor: VoxLockExtractor | None = None
+        self._enrollment: np.ndarray | None = None
         self._model_worker: ModelWorker | None = None
         self._capture_thread: threading.Thread | None = None
         self._feeder_thread: threading.Thread | None = None
@@ -162,7 +164,11 @@ class LivePipeline:
     def _feeder_worker(self) -> None:
         r16_48 = StreamingResampler(SR_16K, SR_48K)
         drift_resampler = FractionalResampler()
-        dsp_chain = build_dsp_chain(self.config.dsp)
+        dsp_chain = build_dsp_chain(self.config.dsp, SR_48K)
+        if self._enrollment is not None:
+            for processor in dsp_chain.processors:
+                if isinstance(processor, MakeupGain):
+                    processor.calibrate_from_signal(self._enrollment, SR_16K)
         expected_seq: int | None = None
         drift_integral = 0.0
         current_ratio = 1.0
@@ -192,6 +198,7 @@ class LivePipeline:
             if y48.size == 0:
                 return
             y48 = dsp_chain.process(y48, SR_48K)
+            self.metrics.record_dsp_gain_reduction(dsp_chain.gain_reduction_db)
             if drift_cfg.enabled:
                 y48 = drift_resampler.push(y48, ratio=current_ratio)
                 fill_samples = ring.available()
@@ -296,6 +303,7 @@ class LivePipeline:
         print(f"Enrollment: {self.enrollment_path}")
 
         enrollment = load_enrollment(self.enrollment_path)
+        self._enrollment = enrollment
         self._extractor = VoxLockExtractor(
             precision=self.config.model.precision,
             threads=self.config.model.threads,

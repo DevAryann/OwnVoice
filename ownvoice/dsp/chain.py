@@ -7,6 +7,10 @@ from typing import Protocol
 import numpy as np
 
 from ownvoice.config import DspConfig
+from ownvoice.dsp.agc import MakeupGain, SpeechGatedAGC
+from ownvoice.dsp.biquad import HighPassFilter, HighShelf, PeakingEQ
+from ownvoice.dsp.expander import DownwardExpander
+from ownvoice.dsp.limiter import LookaheadLimiter
 
 
 class Processor(Protocol):
@@ -32,13 +36,65 @@ class DspChain:
 
     @property
     def gain_reduction_db(self) -> float:
-        return 0.0
+        return float(sum(getattr(p, "gain_reduction_db", 0.0) for p in self.processors))
+
+    def stage_gain_reduction_db(self) -> dict[str, float]:
+        return {
+            type(p).__name__: float(getattr(p, "gain_reduction_db", 0.0))
+            for p in self.processors
+        }
 
 
-def build_dsp_chain(config: DspConfig) -> DspChain:
-    """Build the configured chain. P1a only supports the pass-through chain."""
-    if not config.enabled or not config.stages:
+def build_dsp_chain(config: DspConfig, sr: int = 48000) -> DspChain:
+    """Build the configured DSP chain in stage order."""
+    if not config.enabled:
         return DspChain([])
-    raise NotImplementedError(
-        "DSP stages are not implemented in P1a; leave [dsp] enabled=false or stages=[]."
-    )
+    processors: list[Processor] = []
+    for stage in config.stages:
+        if stage == "hpf":
+            if config.hpf.enabled:
+                processors.append(HighPassFilter(sr, config.hpf.cutoff_hz, config.hpf.q))
+        elif stage == "eq":
+            if config.eq.enabled:
+                if config.eq.low_mid_gain_db != 0.0:
+                    processors.append(
+                        PeakingEQ(
+                            sr,
+                            config.eq.low_mid_hz,
+                            config.eq.low_mid_gain_db,
+                            config.eq.low_mid_q,
+                        )
+                    )
+                if config.eq.presence_gain_db != 0.0:
+                    processors.append(
+                        PeakingEQ(
+                            sr,
+                            config.eq.presence_hz,
+                            config.eq.presence_gain_db,
+                            config.eq.presence_q,
+                        )
+                    )
+                if config.eq.high_shelf_gain_db != 0.0:
+                    processors.append(
+                        HighShelf(
+                            sr,
+                            config.eq.high_shelf_hz,
+                            config.eq.high_shelf_gain_db,
+                            config.eq.high_shelf_slope,
+                        )
+                    )
+        elif stage == "makeup":
+            if config.makeup.enabled:
+                processors.append(MakeupGain(sr, config.makeup))
+        elif stage == "agc":
+            if config.agc.enabled:
+                processors.append(SpeechGatedAGC(sr, config.agc))
+        elif stage == "expander":
+            if config.expander.enabled:
+                processors.append(DownwardExpander(sr, config.expander))
+        elif stage == "limiter":
+            if config.limiter.enabled:
+                processors.append(LookaheadLimiter(sr, config.limiter))
+        else:
+            raise ValueError(f"Unknown DSP stage: {stage}")
+    return DspChain(processors)

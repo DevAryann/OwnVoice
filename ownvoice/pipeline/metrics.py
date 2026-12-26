@@ -209,6 +209,7 @@ class RuntimeMetrics:
             f"out_overruns={s['output_overruns']} "
             f"fill={s['output_ring_fill_ms']:.1f}ms "
             f"drift={s['drift_correction_ppm']:+.0f}ppm "
+            f"gr={s['dsp_gain_reduction_db']:.1f}dB "
             f"hard_ins={s['drift_hard_insert_samples']} "
             f"hard_drop={s['drift_hard_drop_samples']}"
         )

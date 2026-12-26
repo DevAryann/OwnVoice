@@ -27,6 +27,8 @@ class OfflineResult:
     output_48k_aligned: np.ndarray
     block_size_16k: int
     config: AppConfig
+    dsp_gain_reduction_db: np.ndarray
+    dsp_stage_gain_reduction_db: dict[str, np.ndarray]
 
 
 def _fit_length(x: np.ndarray, n: int) -> np.ndarray:
@@ -67,12 +69,21 @@ def run_offline(
 
     r48_16 = StreamingResampler(SR_48K, SR_16K)
     r16_48 = StreamingResampler(SR_16K, SR_48K)
-    dsp_chain = build_dsp_chain(config.dsp)
+    dsp_chain = build_dsp_chain(config.dsp, SR_48K)
 
     pending_16 = np.zeros(0, dtype=np.float32)
     input_16_chunks: list[np.ndarray] = []
     model_16_chunks: list[np.ndarray] = []
     output_48_chunks: list[np.ndarray] = []
+    gain_reduction_trace: list[float] = []
+    stage_traces: dict[str, list[float]] = {}
+
+    def apply_dsp(y48: np.ndarray) -> np.ndarray:
+        y = dsp_chain.process(y48, SR_48K)
+        gain_reduction_trace.append(float(dsp_chain.gain_reduction_db))
+        for name, value in dsp_chain.stage_gain_reduction_db().items():
+            stage_traces.setdefault(name, []).append(float(value))
+        return y
 
     def feed_16k(x16: np.ndarray) -> None:
         nonlocal pending_16
@@ -87,7 +98,7 @@ def run_offline(
             y16 = extractor.push(blk)
             model_16_chunks.append(y16)
             y48 = r16_48.push(y16)
-            y48 = dsp_chain.process(y48, SR_48K)
+            y48 = apply_dsp(y48)
             output_48_chunks.append(y48)
 
     for start in range(0, input_48k.size, capture_block):
@@ -103,22 +114,26 @@ def run_offline(
         y16 = extractor.push(blk)
         model_16_chunks.append(y16)
         y48 = r16_48.push(y16)
-        y48 = dsp_chain.process(y48, SR_48K)
+        y48 = apply_dsp(y48)
         output_48_chunks.append(y48)
 
     y16_tail = extractor.flush()
     model_16_chunks.append(y16_tail)
     y48_tail = r16_48.push(y16_tail)
-    y48_tail = dsp_chain.process(y48_tail, SR_48K)
+    y48_tail = apply_dsp(y48_tail)
     output_48_chunks.append(y48_tail)
     y48_flush = r16_48.flush()
-    y48_flush = dsp_chain.process(y48_flush, SR_48K)
+    y48_flush = apply_dsp(y48_flush)
     output_48_chunks.append(y48_flush)
 
     input_16k = np.concatenate(input_16_chunks) if input_16_chunks else np.zeros(0, np.float32)
     model_16k = np.concatenate(model_16_chunks) if model_16_chunks else np.zeros(0, np.float32)
     output_48k = np.concatenate(output_48_chunks) if output_48_chunks else np.zeros(0, np.float32)
     output_48k_aligned = _fit_length(output_48k, input_48k.size)
+    dsp_gain_reduction_db = np.asarray(gain_reduction_trace, dtype=np.float32)
+    dsp_stage_gain_reduction_db = {
+        name: np.asarray(values, dtype=np.float32) for name, values in stage_traces.items()
+    }
 
     return OfflineResult(
         input_48k=input_48k,
@@ -128,6 +143,8 @@ def run_offline(
         output_48k_aligned=output_48k_aligned,
         block_size_16k=block_samples,
         config=config,
+        dsp_gain_reduction_db=dsp_gain_reduction_db,
+        dsp_stage_gain_reduction_db=dsp_stage_gain_reduction_db,
     )
 
 
@@ -156,6 +173,7 @@ def main() -> None:
     parser.add_argument("--config", type=Path, default=None, help="Config TOML (default: built-in defaults)")
     parser.add_argument("--threads", type=int, default=None, help="Override model threads")
     parser.add_argument("--precision", choices=["int8", "int8-full", "fp16", "fp32"], default=None)
+    parser.add_argument("--no-dsp", action="store_true", help="Disable the DSP chain (VoxLock-only output)")
     args = parser.parse_args()
 
     config = load_config(args.config)
@@ -163,6 +181,8 @@ def main() -> None:
         config.model.threads = args.threads
     if args.precision is not None:
         config.model.precision = args.precision
+    if args.no_dsp:
+        config.dsp.enabled = False
     validate_config(config)
 
     sample = args.sample if args.sample is not None else Path(config.model.enrollment)
