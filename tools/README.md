@@ -2,6 +2,16 @@
 
 All tools use the existing `.venv` (`numpy`, `sounddevice`, `voxlock`) and write reports/captures under `test-output/` (gitignored).
 
+## `record_raw.py`
+
+Records a clean 48 kHz mono raw microphone WAV (no VoxLock/DSP/gain) plus a JSON sidecar with level and device metadata.
+
+```powershell
+python tools\record_raw.py --seconds 30 --out test-output\raw\raw.wav --note "lone target, near, quiet room"
+```
+
+See [`RECORDING_GUIDE.md`](../RECORDING_GUIDE.md) for the full recording protocol and recommended test set.
+
 ## `loopback_test.py`
 
 Verifies the VB-CABLE route at 48 kHz: plays white noise into `CABLE Input`, records `CABLE Output`, and reports level, correlation, and loopback lag.
