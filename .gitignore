@@ -1,0 +1,29 @@
+# Python environment and caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local, sensitive enrollment recordings and audio captures
+voice.wav
+*.wav
+*.flac
+*.mp3
+*.m4a
+*.ogg
+
+# Local model caches, logs, and test output
+.hf-cache/
+huggingface/
+*.log
+test-output/
+tmp/
+out/
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
