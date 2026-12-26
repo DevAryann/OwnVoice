@@ -1,0 +1,55 @@
+# OwnVoice P1a default configuration
+
+[audio]
+input_device = "default"
+output_device = "CABLE Input"
+capture_rate = 48000
+output_rate = 48000
+block_ms = 40.0
+capture_blocksize_ms = 10.0
+output_blocksize_ms = 10.0
+capture_queue_blocks = 50
+model_input_queue_blocks = 8
+model_output_queue_blocks = 8
+output_ring_ms = 200.0
+
+[model]
+name = "voxlock"
+precision = "int8"
+threads = 3
+enrollment = "voice.wav"
+warmup_ms = 500.0
+
+[resampler]
+zeros = 24
+beta = 8.0
+rolloff = 0.95
+
+[drift]
+enabled = true
+target_fill_ms = 100.0
+kp_ppm_per_ms = 50.0
+ki_ppm_per_ms_s = 5.0
+max_correction_ppm = 2000.0
+update_interval_ms = 100.0
+hard_low_ms = 20.0
+hard_high_ms = 160.0
+
+[policy]
+fail_closed = true
+jitter_blocks = 2
+fade_ms = 10.0
+comfort_noise_dbfs = -80.0
+stall_timeout_s = 0.5
+allow_fail_open = false
+
+[metrics]
+enabled = true
+log_interval_s = 5.0
+
+[dsp]
+enabled = false
+stages = []
+
+[experiments]
+high_band_blend = false

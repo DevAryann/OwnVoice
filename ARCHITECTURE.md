@@ -354,6 +354,8 @@ The local held-out set should include real overlaps (another speaker, TV/podcast
 
 **P1a — Pipeline skeleton (no DSP yet)**
 
+**Status:** implemented; see [`P1A_REPORT.md`](P1A_REPORT.md).
+
 1. Refactor into the package layout with 48 kHz I/O, explicit resampling, capture/model/DSP/render threads, bounded queues, fail-closed policy, startup warm-up, and drift control.
 2. Add file-based offline mode and golden-parity tests against the current `live.py` output at 16 kHz (before DSP) to prove the model path is unchanged.
 3. Add runtime metrics (RTF, p50/p95/p99, misses, queue depth, gain reduction).

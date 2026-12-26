@@ -1,8 +1,8 @@
-# OwnVoice — Windows prototype
+# OwnVoice — Windows virtual microphone
 
 A tiny Windows virtual microphone that keeps your enrolled voice and suppresses other voices, using the open-source [VoxLock](https://github.com/arbazsiddiqui/voxlock) target-speaker extraction model.
 
-This is a prototype, not a security product.
+This is a prototype, not a security product. The current P1a pipeline is 48 kHz WASAPI I/O with explicit resampling, worker threads, fail-closed behavior, and drift control; the post-processing DSP chain is still pass-through until P1b.
 
 ## What you need
 
@@ -45,11 +45,12 @@ python live.py
 ```
 
 - The first run downloads the ~74 MB VoxLock model to your Hugging Face cache.
-- `live.py` reads your default mic and writes processed audio to **CABLE Input**.
+- `live.py` runs the 48 kHz WASAPI pipeline: mic → 48k→16k resample → VoxLock worker → 16k→48k resample → drift-controlled output ring → **CABLE Input**.
 - In Discord/Zoom/Teams/OBS/browser, select **CABLE Output (VB-Audio Virtual Cable)** as the microphone.
 - Leave your speakers/headphones as your normal output device, not CABLE Input.
 - Turn off the app's own noise suppression if it lets you; don't stack noise processors.
-- Ctrl+C stops the filter.
+- Ctrl+C stops the filter. The output is muted until the pipeline is ready and fades to silence on failure.
+- P1a has no makeup gain/AGC/EQ/expander/limiter yet, so the output is still quiet and 16 kHz-bandwidth. P1b adds the DSP chain.
 
 To check the output through headphones before using a call app:
 
@@ -66,14 +67,34 @@ python live.py --list
 python live.py --in "Microphone Array" --out "CABLE Input"
 python live.py --sample another-voice.wav
 python live.py --threads 3
+python live.py --duration 10 --log-interval 1   # short test run with metrics
+python live.py --legacy                         # old 16 kHz synchronous prototype
 ```
+
+Configuration lives in `configs/default.toml` (audio devices, block size, model threads, drift PI gains, fail-closed policy, metrics interval). CLI flags override the config.
+
+## Offline mode
+
+Run the same resampling/model/DSP path on a WAV file:
+
+```powershell
+python -m ownvoice.pipeline.offline --input voice.wav --output test-output\offline_voice.wav --sample voice.wav
+```
+
+## Tests
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+The suite covers config validation, resampler/ring-buffer behavior, fail-closed policy, and golden parity of the pipeline model path against direct VoxLock.
 
 ## If audio is choppy or laggy
 
 - The default is 3 CPU threads for the 40 ms blocks. In P0 testing on this PC, 2 threads missed ~1.5% of 40 ms deadlines while 3 threads had zero misses; try `--threads 2` only if your CPU is fast enough, or `--threads 4` if needed.
 - Close CPU-heavy apps.
 - Use a USB/headset mic rather than Bluetooth if possible.
-- Expect roughly 100–180 ms extra delay in this Python prototype (block buffering + 24 ms model delay + audio stack). That is usually fine for calls but noticeable when monitoring yourself.
+- The P1a pipeline measured ~270 ms end-to-end through VB-CABLE (100 ms output-ring target fill + 40 ms block + 24 ms model + resampler + WASAPI/VB-CABLE buffers). The legacy prototype is ~100–180 ms. Lower `drift.target_fill_ms` in `configs/default.toml` to trade safety margin for latency.
 
 ## Limits
 
