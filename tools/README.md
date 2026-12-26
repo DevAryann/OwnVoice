@@ -2,6 +2,19 @@
 
 All tools use the existing `.venv` (`numpy`, `sounddevice`, `voxlock`) and write reports/captures under `test-output/` (gitignored).
 
+## `record_test_set.py`
+
+Guided recorder for the full raw test set. Prompts you through each condition, shows the passage to read, records 48 kHz mono WAVs, checks levels, and lets you keep/retake/skip each take.
+
+```powershell
+python tools\record_test_set.py --list
+python tools\record_test_set.py --set baseline
+python tools\record_test_set.py --set full
+python tools\record_test_set.py --only raw_lone_near,raw_overlap_0db
+```
+
+See [`RECORDING_GUIDE.md`](../RECORDING_GUIDE.md) for the full recording protocol and the list of all optimal recordings.
+
 ## `record_raw.py`
 
 Records a clean 48 kHz mono raw microphone WAV (no VoxLock/DSP/gain) plus a JSON sidecar with level and device metadata.

@@ -76,6 +76,13 @@ Configuration lives in `configs/default.toml` (audio devices, block size, model 
 
 ## Offline mode and A/B evaluation
 
+Record a guided raw test set (see [`RECORDING_GUIDE.md`](RECORDING_GUIDE.md)):
+
+```powershell
+python tools\record_test_set.py --set baseline
+python tools\record_test_set.py --set full
+```
+
 Run the same resampling/model/DSP path on a WAV file:
 
 ```powershell

@@ -2,10 +2,44 @@
 
 There are two different recordings, and they serve different purposes:
 
-1. **Enrollment clip** (`voice.wav`) — the 16 kHz sample VoxLock uses to recognize your voice.
-2. **Raw test recording** (`raw.wav`) — a clean 48 kHz microphone capture used to evaluate the pipeline offline.
+1. **Enrollment clip** (`voice.wav`) - the 16 kHz sample VoxLock uses to recognize your voice.
+2. **Raw test recordings** (`raw_*.wav`) - clean 48 kHz microphone captures used to evaluate and improve the pipeline offline.
 
 Keep them separate. Do not overwrite `voice.wav` with raw test audio.
+
+## Quick start
+
+Record the guided baseline set (about 75 seconds of speech):
+
+```powershell
+python tools\record_test_set.py --set baseline
+```
+
+Record the full recommended set (about 5-6 minutes plus setup/retakes):
+
+```powershell
+python tools\record_test_set.py --set full
+```
+
+Record a single condition:
+
+```powershell
+python tools\record_test_set.py --only raw_lone_near
+```
+
+List all recordings and sets:
+
+```powershell
+python tools\record_test_set.py --list
+```
+
+The guided recorder prompts you through each condition, shows the passage to read, records 48 kHz mono raw WAVs, checks levels, and lets you keep/retake/skip each take. Files are saved under `test-output/recordings/` with a JSON sidecar and a `manifest.json`.
+
+For a single unguided raw recording:
+
+```powershell
+python tools\record_raw.py --seconds 30 --out test-output\raw\raw.wav --note "lone target, near, quiet room"
+```
 
 ## 1. Enrollment clip (`voice.wav`)
 
@@ -15,82 +49,155 @@ Use the existing recorder:
 python enroll.py
 ```
 
-- **Length:** 8–12 seconds (VoxLock uses the loudest 3 seconds in the first 30 seconds).
+- **Length:** 8-12 seconds (VoxLock uses the loudest 3 seconds in the first 30 seconds).
 - **Content:** normal conversational speech; read a paragraph. Do not whisper, shout, or move around.
 - **Mic/room/position:** record with the same microphone, room, and distance you will use for live calls.
 - **Environment:** quiet; no other voices, TV, music, or fan noise.
 - **Level:** normal speaking level; avoid clipping. `enroll.py` warns if it is too quiet or clipped.
 - **Re-enroll** if you change microphone, room, headset position, or after a cold.
 
-## 2. Raw test recording (`raw.wav`)
+## 2. Raw test recording rules
 
-Use the new recorder:
-
-```powershell
-python tools/record_raw.py --seconds 30 --out test-output\raw\raw.wav --note "lone target, near, quiet room"
-```
-
-### Format and signal chain
-
-- **48 kHz, mono, 16-bit PCM WAV** (the tool writes this).
+- **Format:** 48 kHz, mono, 16-bit PCM WAV (the tools write this).
 - **Raw microphone only:** no VoxLock, no DSP, no gain, no noise suppression, no AGC, no echo cancellation.
 - Disable Windows/app audio enhancements or noise suppression on the microphone if possible.
 - Use the **same microphone, room, and position** as live use.
 - Keep the mic gain fixed between recordings so conditions are comparable.
-
-### What to say
-
 - **Start with ~2 seconds of silence** (room tone) and **end with ~2 seconds of silence**.
-- Read a **fixed passage** so different recordings are comparable. A paragraph of normal prose is ideal.
-- Speak normally with natural pauses; do not whisper or shout.
-- Include some pauses between sentences so the expander/AGC and noise-floor metrics have material to work with.
+- Read the fixed passage shown by the recorder so recordings are comparable.
+- Speak normally with natural pauses; do not whisper or shout unless the condition says so.
+- **Levels:** peak about **-6 to -3 dBFS**, RMS about **-25 to -18 dBFS**, never clip.
+- The recorder prints live RMS/peak and warns if a take is too hot or too quiet.
 
-### Levels
+## 3. Full optimal recording list
 
-- **Peak:** about **−6 to −3 dBFS** (never clip; keep below −1 dBFS).
-- **RMS:** about **−25 to −18 dBFS** for normal speech.
-- The recorder prints live RMS/peak and warns if the take is too hot or too quiet.
+| File | Condition | Duration | Purpose / what it tests |
+|---|---|---:|---|
+| `raw_lone_near.wav` | You only, ~0.5 m, quiet room | 24 s | Baseline target preservation, level, noise floor, A/B listening |
+| `raw_lone_far.wav` | You only, ~1.5-2 m, same room | 24 s | Near/far level stability and AGC behavior |
+| `raw_overlap_0db.wav` | You + another speaker/TV at similar level | 25 s | Leakage and target preservation at 0 dB |
+| `raw_overlap_plus6.wav` | Interferer ~6 dB louder than you | 25 s | Hard overlap / leakage |
+| `raw_overlap_minus6.wav` | Interferer ~6 dB quieter than you | 25 s | Easy overlap / target preservation |
+| `raw_tv_overlap.wav` | TV/podcast playing in the room | 25 s | Realistic media interference |
+| `raw_turn_taking.wav` | You and another voice alternate | 59 s | Long-call behavior, AGC/expander, pauses, turn-taking |
+| `raw_noise.wav` | Fan/keyboard/street noise while you speak | 24 s | Robustness to background noise |
+| `raw_quiet.wav` | Soft speech, not whispering | 19 s | AGC/level stability for quiet speech |
+| `raw_loud.wav` | Louder speech, not shouting | 19 s | AGC/limiter behavior for loud speech |
+| `raw_sibilance.wav` | Sibilance sentences | 19 s | Presence EQ and future high-band/BWE experiments |
+| `raw_other_day.wav` | Same setup on another day | 24 s | Enrollment drift across days |
+| `raw_other_mic.wav` | Different microphone (headset/laptop) | 24 s | Robustness across microphones; re-enroll if used live |
 
-### Length
+### Sets
 
-- **Single baseline file:** 30–60 seconds.
-- **Long turn-taking test:** 60–120 seconds with pauses and natural turn-taking.
+| Set | Recordings | Approx. time |
+|---|---|---:|
+| `quick` | `raw_lone_near`, `raw_overlap_0db` | ~50 s |
+| `baseline` | `raw_lone_near`, `raw_lone_far`, `raw_overlap_0db` | ~75 s |
+| `full` | All 13 recordings | ~5-6 min |
+| `overlap` | `raw_overlap_0db`, `raw_overlap_plus6`, `raw_overlap_minus6`, `raw_tv_overlap`, `raw_turn_taking` | ~2.5 min |
+| `noise` | `raw_noise` | ~25 s |
+| `levels` | `raw_lone_near`, `raw_lone_far`, `raw_quiet`, `raw_loud` | ~1.5 min |
+| `sibilance` | `raw_sibilance` | ~20 s |
+| `drift` | `raw_other_day`, `raw_other_mic` | ~50 s |
 
-## Recommended test set (for P1c)
+## 4. How to record each condition
 
-A single `raw.wav` is enough to start, but a small set gives much better answers:
+### Lone target near (`raw_lone_near`)
 
-| File | Condition | Purpose |
+- Sit at your usual close distance (~0.5 m / arm's length) from the mic.
+- Quiet room; no other voices, TV, or music.
+- Phases: 2 s silence (room tone) -> 20 s normal speech -> 2 s silence.
+
+### Lone target far (`raw_lone_far`)
+
+- Move to ~1.5-2 m from the mic in the same room.
+- Keep speaking at a normal level.
+- Same phases as near.
+
+### Overlap 0 dB / +6 dB / -6 dB (`raw_overlap_*`)
+
+- Start another speaker or TV/podcast before pressing Enter.
+- Set the other voice so it is:
+  - about as loud as your voice at the mic for `0db`,
+  - clearly louder (~+6 dB) for `plus6`,
+  - quieter (~-6 dB) for `minus6`.
+- Keep the other voice playing through the target-silent phase.
+- Phases: 2 s silence -> 8 s you speak over it -> 5 s **you stay silent, other voice alone** (leakage test) -> 8 s you speak over it -> 2 s silence.
+
+### TV/podcast overlap (`raw_tv_overlap`)
+
+- Play a TV show, podcast, or video in the room at a normal listening level.
+- Include a section where only the TV speaks (the target-silent phase).
+- Same phases as the other overlap recordings.
+
+### Long turn-taking (`raw_turn_taking`)
+
+- Have another speaker or TV/podcast alternate with you.
+- Phases: 2 s silence -> 15 s you speak -> 5 s other voice alone -> 15 s you speak -> 5 s other voice alone -> 15 s you speak -> 2 s silence.
+
+### Noise (`raw_noise`)
+
+- Turn on a fan, type on the keyboard, or play street noise at a realistic level.
+- Speak normally over it.
+- Phases: 2 s noise floor -> 20 s speech over noise -> 2 s noise floor.
+
+### Quiet / loud speech (`raw_quiet`, `raw_loud`)
+
+- Same close distance as baseline.
+- `raw_quiet`: speak more softly than normal, but do not whisper.
+- `raw_loud`: speak louder than normal, but do not shout or clip.
+- Phases: 2 s silence -> 15 s speech -> 2 s silence.
+
+### Sibilance (`raw_sibilance`)
+
+- Same close distance, quiet room.
+- Read the sibilance sentences shown by the recorder.
+- Phases: 2 s silence -> 15 s speech -> 2 s silence.
+
+### Enrollment drift (`raw_other_day`, `raw_other_mic`)
+
+- `raw_other_day`: record on another day with the same mic/room/position as baseline.
+- `raw_other_mic`: use a different microphone (headset or laptop mic) at its normal distance.
+- Same phases as lone near.
+
+## 5. Evaluate and improve
+
+Evaluate any raw recording:
+
+```powershell
+python -m ownvoice.eval.harness --input test-output\recordings\raw_lone_near.wav --sample voice.wav --out-dir test-output\eval_lone_near
+```
+
+This writes `raw.wav`, `voxlock_only.wav`, `voxlock_dsp.wav`, and `report.json` for A/B listening and metrics.
+
+### Improvement loop
+
+1. Record the baseline set (`--set baseline`).
+2. Run the harness on each file and save the reports.
+3. Change one thing at a time (DSP parameter, model, high-band option).
+4. Re-run the same harness commands and compare:
+   - speech-active RMS near -20 dBFS,
+   - noise floor in pauses,
+   - true peak <= -1 dBTP,
+   - target preservation / leakage,
+   - gain reduction and limiter activity,
+   - blind listening A/B.
+5. Keep the change only if it improves the target metrics without increasing leakage or background words.
+
+### Which recording to use for which improvement
+
+| Improvement area | Use these recordings | Watch |
 |---|---|---|
-| `raw_lone_near.wav` | You only, ~0.5 m from mic, quiet room | Baseline target preservation and level |
-| `raw_lone_far.wav` | You only, ~1.5–2 m from mic, same room | Level stability / AGC near-far |
-| `raw_overlap_0db.wav` | You + another speaker/TV at similar level | Leakage and target preservation |
-| `raw_overlap_plus6.wav` | Interferer ~6 dB louder than you | Hard overlap / leakage |
-| `raw_overlap_minus6.wav` | Interferer ~6 dB quieter than you | Easy overlap |
-| `raw_turn_taking.wav` | 60–120 s with pauses and back-and-forth | Long-call behavior, AGC/expander |
-| `raw_noise.wav` | Fan/keyboard/street noise, you speaking | Robustness |
-| `raw_other_day.wav` | Same setup on another day | Enrollment drift check |
+| Makeup gain / AGC / near-far level | `raw_lone_near`, `raw_lone_far`, `raw_quiet`, `raw_loud` | Speech-active RMS stability, AGC gain range, pumping |
+| Expander / pause noise | `raw_lone_near`, `raw_noise`, `raw_turn_taking` | Noise floor in pauses, no hard-zero, word tails preserved |
+| Limiter / clipping | `raw_loud`, `raw_overlap_plus6` | True peak <= -1 dBTP, limiter gain reduction not constant |
+| Leakage / target preservation | `raw_overlap_0db`, `raw_overlap_plus6`, `raw_overlap_minus6`, `raw_tv_overlap` | Target-silent output level, target speech level, leaked words |
+| Long-call behavior | `raw_turn_taking` | AGC/expander stability, no pumping, no drift |
+| Presence EQ / clarity | `raw_lone_near`, `raw_sibilance` | Spectral balance, harshness, sibilance |
+| High-band / BWE experiments | `raw_sibilance`, `raw_lone_near` | Natural sibilance, no artifacts, no leakage |
+| Enrollment drift | `raw_other_day`, `raw_other_mic` | Target preservation drop; re-enroll if needed |
 
-For overlap recordings, include **target-silent regions where only the interferer speaks**. Those regions are what let the harness measure leakage. You can either:
+## 6. Privacy
 
-- record a live mixture with both voices (include sections where only the other voice speaks), or
-- record separate target and interferer tracks and mix them offline at known levels.
-
-## Evaluate a raw recording
-
-```powershell
-python -m ownvoice.eval.harness --input test-output\raw\raw.wav --sample voice.wav --out-dir test-output\eval_raw
-```
-
-This writes `raw.wav`, `voxlock_only.wav`, and `voxlock_dsp.wav` plus `report.json` for A/B listening and metrics.
-
-To compare the live pipeline against the raw mic while you speak:
-
-```powershell
-python tools\loopback_capture.py --seconds 10 --pipeline
-```
-
-## Privacy
-
-- `voice.wav`, `raw*.wav`, and `test-output/` are gitignored. Keep personal recordings local and out of git.
+- `voice.wav`, `raw*.wav`, `test-output/`, and recordings are gitignored. Keep personal recordings local and out of git.
 - Enrollment clips are sensitive; do not share them.
