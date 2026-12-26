@@ -70,7 +70,7 @@ python live.py --threads 3
 
 ## If audio is choppy or laggy
 
-- The default is 2 CPU threads for the 40 ms blocks. If it is still choppy, try `--threads 3` or `--threads 4`; if your CPU is fast enough, `--threads 1` uses less power.
+- The default is 3 CPU threads for the 40 ms blocks. In P0 testing on this PC, 2 threads missed ~1.5% of 40 ms deadlines while 3 threads had zero misses; try `--threads 2` only if your CPU is fast enough, or `--threads 4` if needed.
 - Close CPU-heavy apps.
 - Use a USB/headset mic rather than Bluetooth if possible.
 - Expect roughly 100–180 ms extra delay in this Python prototype (block buffering + 24 ms model delay + audio stack). That is usually fine for calls but noticeable when monitoring yourself.

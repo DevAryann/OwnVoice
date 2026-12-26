@@ -83,7 +83,7 @@ def main() -> None:
         help='Output device name or index (default: "CABLE Input" from VB-CABLE)',
     )
     parser.add_argument("--sample", type=Path, default=HERE / "voice.wav", help="Enrollment WAV from enroll.py")
-    parser.add_argument("--threads", type=int, default=2, help="ONNX Runtime CPU threads (default: 2)")
+    parser.add_argument("--threads", type=int, default=3, help="ONNX Runtime CPU threads (default: 3)")
     parser.add_argument("--precision", choices=["int8", "int8-full", "fp16", "fp32"], default="int8")
     parser.add_argument("--list", action="store_true", help="List output devices and exit")
     args = parser.parse_args()
