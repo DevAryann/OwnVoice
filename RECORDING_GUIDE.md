@@ -41,6 +41,26 @@ For a single unguided raw recording:
 python tools\record_raw.py --seconds 30 --out test-output\raw\raw.wav --note "lone target, near, quiet room"
 ```
 
+## 0. Check your microphone first
+
+Before recording the full set, run the microphone check:
+
+```powershell
+python tools\check_mic.py
+```
+
+It records a short sample after a 0.5 s warm-up discard and reports:
+
+- RMS, peak, true peak, clipping
+- DC offset and near-Nyquist (22-24 kHz) energy
+- low-frequency rumble (0-80 Hz), speech band (300-8000 Hz), high-band (>=8 kHz)
+- speech-active RMS, noise floor, digital-silence fraction
+- warnings with suggested fixes
+
+A clean microphone should show **no DC-offset warning**, **no near-Nyquist warning**, **high-band ratio well below -10 dB**, and **low-frequency rumble below -10 dB**. If you see warnings, fix the mic settings before recording the test set.
+
+The recorders now discard the first **0.5 s** after opening the microphone (`--warmup 0.5`) to skip startup transients.
+
 ## 1. Enrollment clip (`voice.wav`)
 
 Use the existing recorder:
@@ -209,6 +229,18 @@ If you see `AUDCLNT_E_DEVICE_INVALIDATED` or another `PortAudioError`:
 - Restart the audio service from an admin PowerShell: `Restart-Service Audiosrv` (or reboot).
 - Run `python tools\record_test_set.py --list` to see the current device index, then pass `--device "Microphone Array"` (or the index) if needed.
 - The guided recorder now catches this error, lets you retry/skip/quit, and re-resolves the microphone by name on retry. If the device index changed (for example 21 -> 26), just retry after checking the mic.
+
+### Bad audio quality (DC offset, rumble, high-frequency noise)
+
+If `check_mic.py` reports DC offset, strong low-frequency rumble, or strong near-Nyquist/high-band energy:
+
+- Disable Windows audio enhancements: **Sound Control Panel -> Recording -> Microphone -> Properties -> Advanced/Enhancements**; disable AGC, noise suppression, echo cancellation, and audio enhancements.
+- Check **Realtek Audio Console**, **FxSound**, **Nahimic**, or other audio software for microphone effects; disable them for the mic.
+- Try a different microphone or USB port (headset/USB mic) and run `check_mic.py --device "<name>"`.
+- Try another sample rate to diagnose a driver resampling artifact: `python tools\check_mic.py --sr 44100` or `--sr 16000`.
+- Try the MME/DirectSound version of the mic from `--list` to see if the issue is WASAPI-specific.
+- Move away from chargers, fans, monitors, or other high-frequency noise sources.
+- The Python recorder does not add processing; it captures what the WASAPI endpoint delivers. The check tool helps separate a mic/driver/environment problem from the recorder.
 
 ## 7. Privacy
 

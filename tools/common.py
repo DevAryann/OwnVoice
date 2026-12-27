@@ -403,6 +403,15 @@ def save_json(path: Path, payload: dict) -> None:
 # ---------------------------------------------------------------------------
 
 
+def discard_warmup(stream, sr: int, blocksize: int, seconds: float) -> None:
+    """Read and discard audio after opening a stream to skip startup transients."""
+    if seconds <= 0:
+        return
+    n_blocks = max(1, int(round(seconds * sr / blocksize)))
+    for _ in range(n_blocks):
+        stream.read(blocksize)
+
+
 def record_streams(
     device_indices: Sequence[int],
     seconds: float,

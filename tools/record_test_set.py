@@ -316,6 +316,12 @@ def main() -> None:
     parser.add_argument("--sr", type=int, default=48000, help="Sample rate (default 48000)")
     parser.add_argument("--countdown", type=float, default=3.0, help="Countdown before each take (default 3 s)")
     parser.add_argument(
+        "--warmup",
+        type=float,
+        default=0.5,
+        help="Discard this many seconds after opening the mic to skip startup transients (default 0.5 s)",
+    )
+    parser.add_argument(
         "--set",
         dest="set_name",
         choices=["quick", "baseline", "full", "overlap", "noise", "levels", "sibilance", "drift"],
@@ -393,10 +399,6 @@ def main() -> None:
                 if choice == "s":
                     break
 
-                for count in range(int(args.countdown), 0, -1):
-                    print(f"Starting in {count}...", flush=True)
-                    time.sleep(1.0)
-                print("Recording...", flush=True)
                 try:
                     with common.sd.InputStream(
                         device=index,
@@ -406,6 +408,13 @@ def main() -> None:
                         dtype="float32",
                         latency="low",
                     ) as stream:
+                        if args.warmup > 0:
+                            print("Warming up microphone...", flush=True)
+                            common.discard_warmup(stream, args.sr, blocksize, args.warmup)
+                        for count in range(int(args.countdown), 0, -1):
+                            print(f"Starting in {count}...", flush=True)
+                            time.sleep(1.0)
+                        print("Recording...", flush=True)
                         recording = _record_phases(
                             stream, spec.phases, args.sr, blocksize, spec.passage
                         )

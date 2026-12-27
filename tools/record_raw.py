@@ -28,6 +28,12 @@ def main() -> None:
     parser.add_argument("--sr", type=int, default=48000, help="Sample rate (default 48000)")
     parser.add_argument("--device", default=None, help="Microphone name or index (default: system default)")
     parser.add_argument("--countdown", type=float, default=3.0, help="Countdown before recording (default 3 s)")
+    parser.add_argument(
+        "--warmup",
+        type=float,
+        default=0.5,
+        help="Discard this many seconds after opening the mic to skip startup transients (default 0.5 s)",
+    )
     parser.add_argument("--note", default="", help="Optional note stored in the JSON sidecar")
     parser.add_argument("--list", action="store_true", help="List input devices and exit")
     args = parser.parse_args()
@@ -51,11 +57,6 @@ def main() -> None:
     print("  - Disable app/Windows noise suppression or AGC on the mic if possible.")
     print()
 
-    for count in range(int(args.countdown), 0, -1):
-        print(f"Starting in {count}...", flush=True)
-        time.sleep(1.0)
-    print("Recording. Speak normally. Ctrl+C to stop early.", flush=True)
-
     blocksize = max(1, int(round(args.sr * 0.01)))  # 10 ms
     chunks: list[np.ndarray] = []
     start = time.perf_counter()
@@ -69,6 +70,15 @@ def main() -> None:
             dtype="float32",
             latency="low",
         ) as stream:
+            if args.warmup > 0:
+                print("Warming up microphone...", flush=True)
+                common.discard_warmup(stream, args.sr, blocksize, args.warmup)
+            for count in range(int(args.countdown), 0, -1):
+                print(f"Starting in {count}...", flush=True)
+                time.sleep(1.0)
+            print("Recording. Speak normally. Ctrl+C to stop early.", flush=True)
+            start = time.perf_counter()
+            last_report = start
             while True:
                 elapsed = time.perf_counter() - start
                 if elapsed >= args.seconds:

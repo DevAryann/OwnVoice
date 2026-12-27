@@ -2,6 +2,16 @@
 
 All tools use the existing `.venv` (`numpy`, `sounddevice`, `voxlock`) and write reports/captures under `test-output/` (gitignored).
 
+## `check_mic.py`
+
+Records a short sample after a warm-up discard and reports level, DC offset, low-frequency rumble, high-frequency/near-Nyquist energy, speech activity, and warnings with suggested fixes.
+
+```powershell
+python tools\check_mic.py
+python tools\check_mic.py --seconds 5 --device "Microphone Array"
+python tools\check_mic.py --sr 44100
+```
+
 ## `record_test_set.py`
 
 Guided recorder for the full raw test set. Prompts you through each condition, shows the passage to read, records 48 kHz mono WAVs, checks levels, and lets you keep/retake/skip each take.
