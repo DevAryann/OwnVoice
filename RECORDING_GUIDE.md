@@ -89,6 +89,47 @@ python enroll.py
 - **Levels:** peak about **-6 to -3 dBFS**, RMS about **-25 to -18 dBFS**, never clip.
 - The recorder prints live RMS/peak and warns if a take is too hot or too quiet.
 
+## 2.1 Using a phone as a microphone
+
+If the laptop mic has static/noise, a phone mic can work well. **Prefer USB over Wi-Fi/Bluetooth** for quality and stability.
+
+### Software options
+
+| Option | Platform | How it works | Notes |
+|---|---|---|---|
+| **WO Mic** | Android/iOS + Windows | Phone app + Windows client; creates a virtual microphone | Most common. Use **USB mode**; supports Wi-Fi/Bluetooth too. Set 48 kHz if available. Check current free-version limits. |
+| **AudioRelay** | Android + Windows | Streams phone mic to PC as a virtual microphone | Use USB tethering or Wi-Fi; freemium. Check iOS availability. |
+| **scrcpy** | Android + Windows | `scrcpy --audio-source=mic` captures phone mic to PC audio | Free/open-source, more technical; route to VB-CABLE if you need a virtual mic. |
+| **Camo Studio / iVCam / DroidCam** | iOS/Android + Windows | Primarily phone-as-webcam apps | Some expose audio/microphone devices; verify before relying on them. |
+| **Wired headset / USB mic** | Windows | Native USB/3.5 mm microphone | Most reliable if you have one; no phone app or network involved. |
+
+### Steps
+
+1. Install the app on the phone and the Windows client on the laptop.
+2. Connect the phone via **USB** (preferred) or USB tethering/Wi-Fi. Avoid Bluetooth for test recordings.
+3. In the app, set **48 kHz mono** if available. Disable phone noise suppression/AGC if the app offers a raw/unprocessed option.
+4. Find the virtual microphone name:
+   ```powershell
+   python tools\check_mic.py --list
+   ```
+5. Check the phone mic quality:
+   ```powershell
+   python tools\check_mic.py --device "WO Mic Device"
+   ```
+   Use the actual device name from `--list`. A clean mic should show no DC-offset, near-Nyquist, or high-band warnings.
+6. Record the test set with that device:
+   ```powershell
+   python tools\record_test_set.py --set full --device "WO Mic Device"
+   ```
+7. If the app only supports 44.1 kHz, check with `--sr 44100`; the offline harness resamples to 48 kHz automatically.
+
+### Phone placement
+
+- Use the phone's main microphone (usually at the bottom edge); do not cover it with your hand or a case.
+- Prop the phone on a stand at the same distance you will use for live calls (~0.5 m for near, ~1.5-2 m for far).
+- Keep the phone still; avoid touching it during the take.
+- For overlap recordings, start the other voice/TV before pressing Enter as usual.
+
 ## 3. Full optimal recording list
 
 | File | Condition | Duration | Purpose / what it tests |
