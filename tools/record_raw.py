@@ -88,6 +88,19 @@ def main() -> None:
                         flush=True,
                     )
                     last_report = now
+    except common.sd.PortAudioError as exc:
+        print(f"\nAudio device error: {exc}", file=sys.stderr)
+        print(
+            "The microphone may have been disconnected, taken by another app, "
+            "or the audio service restarted.",
+            file=sys.stderr,
+        )
+        print(
+            "Check the mic connection, close apps using it, or run --list "
+            "and pass --device <name>.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1) from exc
     except KeyboardInterrupt:
         print("\nStopped early.", flush=True)
 

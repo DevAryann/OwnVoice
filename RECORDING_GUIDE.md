@@ -197,7 +197,20 @@ This writes `raw.wav`, `voxlock_only.wav`, `voxlock_dsp.wav`, and `report.json` 
 | High-band / BWE experiments | `raw_sibilance`, `raw_lone_near` | Natural sibilance, no artifacts, no leakage |
 | Enrollment drift | `raw_other_day`, `raw_other_mic` | Target preservation drop; re-enroll if needed |
 
-## 6. Privacy
+## 6. Troubleshooting audio device errors
+
+If you see `AUDCLNT_E_DEVICE_INVALIDATED` or another `PortAudioError`:
+
+- The microphone endpoint was invalidated mid-recording. Common causes: the mic was disconnected/re-enumerated, another app took it, or the Windows audio service restarted.
+- Check the mic is still connected and enabled in Windows Sound settings.
+- Close apps that may hold the microphone (Teams, Discord, Zoom, OBS, browser tabs, Voice Recorder).
+- Disable exclusive mode: **Sound Control Panel -> Recording -> Microphone -> Properties -> Advanced** -> uncheck **Allow applications to take exclusive control of this device**.
+- Check **Settings -> Privacy & security -> Microphone** and allow desktop apps.
+- Restart the audio service from an admin PowerShell: `Restart-Service Audiosrv` (or reboot).
+- Run `python tools\record_test_set.py --list` to see the current device index, then pass `--device "Microphone Array"` (or the index) if needed.
+- The guided recorder now catches this error, lets you retry/skip/quit, and re-resolves the microphone by name on retry. If the device index changed (for example 21 -> 26), just retry after checking the mic.
+
+## 7. Privacy
 
 - `voice.wav`, `raw*.wav`, `test-output/`, and recordings are gitignored. Keep personal recordings local and out of git.
 - Enrollment clips are sensitive; do not share them.

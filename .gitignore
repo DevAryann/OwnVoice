@@ -19,6 +19,7 @@ voice.wav
 huggingface/
 *.log
 test-output/
+ARCHITECTURE_REVIEW.md
 tmp/
 out/
 

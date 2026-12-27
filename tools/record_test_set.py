@@ -369,89 +369,128 @@ def main() -> None:
     manifest: list[dict] = []
     blocksize = max(1, int(round(args.sr * 0.01)))
 
+    device_name = common.sd.query_devices(index)["name"]
     try:
-        with common.sd.InputStream(
-            device=index,
-            channels=1,
-            samplerate=args.sr,
-            blocksize=blocksize,
-            dtype="float32",
-            latency="low",
-        ) as stream:
-            for spec in selected:
-                wav_path = args.out_dir / f"{spec.name}.wav"
-                json_path = wav_path.with_suffix(".json")
-                if args.skip_existing and wav_path.exists():
-                    print(f"Skipping existing: {wav_path}")
-                    continue
+        for spec in selected:
+            wav_path = args.out_dir / f"{spec.name}.wav"
+            json_path = wav_path.with_suffix(".json")
+            if args.skip_existing and wav_path.exists():
+                print(f"Skipping existing: {wav_path}")
+                continue
 
-                while True:
-                    print("=" * 78)
-                    print(f"{spec.title}  ({spec.name}, {spec.total_seconds:g}s)")
-                    print(f"Purpose: {spec.purpose}")
-                    print(f"Setup:   {spec.setup}")
-                    print("Phases:")
-                    for phase in spec.phases:
-                        print(f"  {phase.duration_s:5.1f}s  {phase.prompt}")
+            while True:
+                print("=" * 78)
+                print(f"{spec.title}  ({spec.name}, {spec.total_seconds:g}s)")
+                print(f"Purpose: {spec.purpose}")
+                print(f"Setup:   {spec.setup}")
+                print("Phases:")
+                for phase in spec.phases:
+                    print(f"  {phase.duration_s:5.1f}s  {phase.prompt}")
+                print()
+                choice = input("Press Enter to start, 's' to skip, 'q' to quit: ").strip().lower()
+                if choice == "q":
+                    raise KeyboardInterrupt
+                if choice == "s":
+                    break
+
+                for count in range(int(args.countdown), 0, -1):
+                    print(f"Starting in {count}...", flush=True)
+                    time.sleep(1.0)
+                print("Recording...", flush=True)
+                try:
+                    with common.sd.InputStream(
+                        device=index,
+                        channels=1,
+                        samplerate=args.sr,
+                        blocksize=blocksize,
+                        dtype="float32",
+                        latency="low",
+                    ) as stream:
+                        recording = _record_phases(
+                            stream, spec.phases, args.sr, blocksize, spec.passage
+                        )
+                except common.sd.PortAudioError as exc:
                     print()
-                    choice = input("Press Enter to start, 's' to skip, 'q' to quit: ").strip().lower()
-                    if choice == "q":
-                        raise KeyboardInterrupt
-                    if choice == "s":
-                        break
-
-                    for count in range(int(args.countdown), 0, -1):
-                        print(f"Starting in {count}...", flush=True)
-                        time.sleep(1.0)
-                    print("Recording...", flush=True)
-                    recording = _record_phases(stream, spec.phases, args.sr, blocksize, spec.passage)
-                    if recording.size == 0:
-                        print("No audio recorded; retrying.")
-                        continue
-                    duration = recording.size / args.sr
-                    rms_db = common.rms_dbfs(recording)
-                    peak_db = common.peak_dbfs(recording)
-                    true_peak_db = common.true_peak_dbtp(recording, args.sr)
-                    clipped = int(np.sum(np.abs(recording) >= 0.999))
-                    warnings = _level_warnings(rms_db, peak_db, clipped)
-
-                    print()
-                    print(f"Take summary: {duration:.2f}s, RMS {rms_db:.2f} dBFS, "
-                          f"peak {peak_db:.2f} dBFS, true peak {true_peak_db:.2f} dBTP, "
-                          f"clipped {clipped}")
-                    for warning in warnings:
-                        print(f"WARNING: {warning}")
-                    action = input("Press Enter to keep, 'r' to retake, 's' to skip, 'q' to quit: ").strip().lower()
-                    if action == "r":
-                        continue
+                    print(f"Audio device error: {exc}")
+                    print(
+                        "The microphone may have been disconnected, taken by another app, "
+                        "or the audio service restarted."
+                    )
+                    print(
+                        "Check the mic connection, close apps using it, or run --list "
+                        "and pass --device <name>."
+                    )
+                    action = input("Press Enter to retry, 's' to skip, 'q' to quit: ").strip().lower()
                     if action == "q":
                         raise KeyboardInterrupt
                     if action == "s":
                         break
-
-                    common.write_wav(wav_path, recording, args.sr)
-                    meta = {
-                        "name": spec.name,
-                        "title": spec.title,
-                        "purpose": spec.purpose,
-                        "setup": spec.setup,
-                        "file": str(wav_path),
-                        "device": common.describe_device(index),
-                        "sample_rate": args.sr,
-                        "channels": 1,
-                        "duration_s": duration,
-                        "rms_dbfs": rms_db,
-                        "peak_dbfs": peak_db,
-                        "true_peak_dbtp": true_peak_db,
-                        "clipped_samples": clipped,
-                        "warnings": warnings,
-                        "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
-                    }
-                    common.save_json(json_path, meta)
-                    manifest.append(meta)
-                    print(f"Saved: {wav_path}")
+                    try:
+                        index = common.resolve_device(device_name, "input")
+                    except Exception:
+                        index = common.resolve_device(args.device, "input")
+                    device_name = common.sd.query_devices(index)["name"]
+                    print(f"Using microphone: {common.describe_device(index)}")
+                    continue
+                except KeyboardInterrupt:
+                    raise
+                except Exception as exc:
                     print()
+                    print(f"Recording failed: {exc}")
+                    action = input("Press Enter to retry, 's' to skip, 'q' to quit: ").strip().lower()
+                    if action == "q":
+                        raise KeyboardInterrupt
+                    if action == "s":
+                        break
+                    continue
+
+                if recording.size == 0:
+                    print("No audio recorded; retrying.")
+                    continue
+                duration = recording.size / args.sr
+                rms_db = common.rms_dbfs(recording)
+                peak_db = common.peak_dbfs(recording)
+                true_peak_db = common.true_peak_dbtp(recording, args.sr)
+                clipped = int(np.sum(np.abs(recording) >= 0.999))
+                warnings = _level_warnings(rms_db, peak_db, clipped)
+
+                print()
+                print(f"Take summary: {duration:.2f}s, RMS {rms_db:.2f} dBFS, "
+                      f"peak {peak_db:.2f} dBFS, true peak {true_peak_db:.2f} dBTP, "
+                      f"clipped {clipped}")
+                for warning in warnings:
+                    print(f"WARNING: {warning}")
+                action = input("Press Enter to keep, 'r' to retake, 's' to skip, 'q' to quit: ").strip().lower()
+                if action == "r":
+                    continue
+                if action == "q":
+                    raise KeyboardInterrupt
+                if action == "s":
                     break
+
+                common.write_wav(wav_path, recording, args.sr)
+                meta = {
+                    "name": spec.name,
+                    "title": spec.title,
+                    "purpose": spec.purpose,
+                    "setup": spec.setup,
+                    "file": str(wav_path),
+                    "device": common.describe_device(index),
+                    "sample_rate": args.sr,
+                    "channels": 1,
+                    "duration_s": duration,
+                    "rms_dbfs": rms_db,
+                    "peak_dbfs": peak_db,
+                    "true_peak_dbtp": true_peak_db,
+                    "clipped_samples": clipped,
+                    "warnings": warnings,
+                    "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                }
+                common.save_json(json_path, meta)
+                manifest.append(meta)
+                print(f"Saved: {wav_path}")
+                print()
+                break
     except KeyboardInterrupt:
         print("\nStopped.", flush=True)
 
